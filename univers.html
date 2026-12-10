@@ -1860,7 +1860,20 @@ function buildSlideshowExportData(mode,scope){
   maps.forEach(map=>exportNodeList(map).forEach(n=>{const rec=slideshowExportRecord(map,n.id,scope);if(rec)dict.push(rec)}));
   data.slides=dict;
   if(scope==='world')data.startKey=slideshowExportKey('overview','__start__');
-  else data.startKey=slideshowExportKey(currentMap().id,(S.selectedId&&node(S.selectedId,currentMap()))?S.selectedId:'__start__');
+  else{
+   const map=currentMap(),start=node(S.selectedId,map)||map.start;
+   data.startKey=slideshowExportKey(map.id,start.id);
+   if(!dict.some(rec=>rec.key===data.startKey)){
+    const included=new Set(dict.map(rec=>rec.nodeId));
+    function addBranch(n){
+     if(included.has(n.id))return;
+     included.add(n.id);
+     dict.push(slideshowExportRecord(map,n.id,scope));
+     childrenOf(n.id,map).forEach(addBranch);
+    }
+    addBranch(start);
+   }
+  }
  }
  return data;
 }
@@ -1905,11 +1918,11 @@ const byKey=new Map((DATA.slides||[]).map(s=>[s.key,s]));
 let index=0;
 let currentKey=DATA.startKey;
 let historyStack=[];
-const page=document.getElementById('page'),counter=document.getElementById('counter'),mode=document.getElementById('mode'),prev=document.getElementById('prev'),start=document.getElementById('start'),next=document.getElementById('next'),stage=document.getElementById('stage'),kicker=document.getElementById('kicker'),hint=document.getElementById('hint');prev.textContent=UI.prev;start.textContent=UI.start;next.textContent=UI.next;kicker.textContent=UI.universe;hint.textContent=UI.hint;
+const page=document.getElementById('page'),counter=document.getElementById('counter'),mode=document.getElementById('mode'),prev=document.getElementById('prev'),start=document.getElementById('start'),next=document.getElementById('next'),stage=document.getElementById('stage'),kicker=document.getElementById('kicker');prev.textContent=UI.prev;start.textContent=UI.start;next.textContent=UI.next;kicker.textContent=UI.universe;
 function esc(v){return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}
 function linkify(v){const safe=esc(v||'');return safe.replace(/(https?:\\/\\/[^\\s<]+|www\\.[^\\s<]+)/g,m=>{const href=m.startsWith('http')?m:'https://'+m;return '<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+m+'</a>'}).replace(/\\n/g,'<br>')}
 function current(){return DATA.mode==='linear'?(DATA.linear||[])[index]:byKey.get(currentKey)}
-function render(){const s=current();if(!s){page.innerHTML='<p>Diaporama vide.</p>';return}mode.textContent=(DATA.mode==='interactive'?'Diaporama interactif':'Diaporama linéaire')+' — '+(DATA.scope==='world'?(currentLang()==='en'?'World book':'Livre-monde'):(currentLang()==='en'?'Map':'Carte'));counter.textContent=DATA.mode==='linear'?((index+1)+'/'+(DATA.linear||[]).length):'';page.innerHTML='<div class="map">'+esc(s.mapLabel||'')+'</div><h1>'+esc(s.title||'Sans titre')+'</h1>'+(s.image?'<figure><img src="'+esc(s.image)+'" alt=""></figure>':'')+(String(s.text||'').trim()?'<div class="text">'+linkify(s.text)+'</div>':'<div class="text empty">'+UI.noText+'</div>')+(DATA.mode==='interactive'?choicesHTML(s):'');prev.disabled=DATA.mode==='linear'?index<=0:!historyStack.length;next.disabled=DATA.mode==='linear'?index>=(DATA.linear||[]).length-1:!(s.choices&&s.choices.length===1);stage.scrollTop=0;document.querySelectorAll('[data-choice]').forEach(b=>b.addEventListener('click',()=>{const s=current();const c=s.choices[Number(b.dataset.choice)];if(!c)return;historyStack.push(currentKey);currentKey=c.key;render()}));}
+function render(){const s=current();if(!s){page.innerHTML='<p>Diaporama vide.</p>';return}mode.textContent=(DATA.mode==='interactive'?UI.interactive:UI.linear)+' — '+(DATA.scope==='world'?UI.worldBook:UI.map);counter.textContent=DATA.mode==='linear'?((index+1)+'/'+(DATA.linear||[]).length):'';page.innerHTML='<div class="map">'+esc(s.mapLabel||'')+'</div><h1>'+esc(s.title||'Sans titre')+'</h1>'+(s.image?'<figure><img src="'+esc(s.image)+'" alt=""></figure>':'')+(String(s.text||'').trim()?'<div class="text">'+linkify(s.text)+'</div>':'<div class="text empty">'+UI.noText+'</div>')+(DATA.mode==='interactive'?choicesHTML(s):'');prev.disabled=DATA.mode==='linear'?index<=0:!historyStack.length;next.disabled=DATA.mode==='linear'?index>=(DATA.linear||[]).length-1:!(s.choices&&s.choices.length===1);stage.scrollTop=0;document.querySelectorAll('[data-choice]').forEach(b=>b.addEventListener('click',()=>{const s=current();const c=s.choices[Number(b.dataset.choice)];if(!c)return;historyStack.push(currentKey);currentKey=c.key;render()}));}
 function choicesHTML(s){const choices=s.choices||[];if(!choices.length)return '<section class="choices"><h2>'+UI.end+'</h2><button class="choice" data-back>'+UI.back+'</button></section>';return '<section class="choices"><h2>'+UI.possible+'</h2>'+choices.map((c,i)=>'<button class="choice" data-choice="'+i+'">'+esc(c.label||'Sans titre')+'</button>').join('')+'</section>'}
 function goStart(){if(DATA.mode==='linear'){if(index!==0){index=0;render()}return}historyStack=[];currentKey=DATA.startKey;render()}
 function goPrev(){if(DATA.mode==='linear'){if(index>0){index--;render()}}else{const p=historyStack.pop();if(p){currentKey=p;render()}}}
